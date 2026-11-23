@@ -122,24 +122,42 @@ $qPenjualan = mysqli_query($conn, "SELECT p.*, s.nama_akun
 <!-- FILTER & TABEL REKAPAN -->
 <div class="table-section-card">
     <div class="table-top-actions no-print">
-        <div>
-            <h3 style="font-size: 1.15rem; font-weight: 800;">Riwayat Penjualan & Laba</h3>
-            <span style="font-size: 0.8rem; color: var(--text-secondary);">Filter periode transaksi</span>
+        <div class="table-title-wrap">
+            <h3 class="table-title">Riwayat Penjualan & Laba</h3>
+            <span class="table-subtitle">Filter periode transaksi</span>
         </div>
 
-        <form action="penjualan.php" method="GET" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-            <input type="date" name="tgl_mulai" class="form-control" style="width: auto; padding: 6px 12px; font-size: 0.82rem;" value="<?= clean($tglMulai); ?>">
-            <span style="font-size: 0.82rem; color: var(--text-secondary);">s/d</span>
-            <input type="date" name="tgl_selesai" class="form-control" style="width: auto; padding: 6px 12px; font-size: 0.82rem;" value="<?= clean($tglSelesai); ?>">
+        <form action="penjualan.php" method="GET" class="filter-form-box">
+            <div class="filter-dates-group">
+                <div class="date-field">
+                    <span class="date-label">Dari</span>
+                    <input type="date" name="tgl_mulai" class="form-control form-control-sm" value="<?= clean($tglMulai); ?>">
+                </div>
+                <span class="date-sep">&rarr;</span>
+                <div class="date-field">
+                    <span class="date-label">Sampai</span>
+                    <input type="date" name="tgl_selesai" class="form-control form-control-sm" value="<?= clean($tglSelesai); ?>">
+                </div>
+            </div>
 
-            <button type="submit" class="btn btn-dark btn-sm">Filter</button>
-            <?php if (!empty($tglMulai) || !empty($tglSelesai)): ?>
-                <a href="penjualan.php" class="btn btn-outline btn-sm">Reset</a>
-            <?php endif; ?>
+            <div class="filter-buttons-group">
+                <button type="submit" class="btn btn-dark btn-sm">Filter</button>
+                <?php if (!empty($tglMulai) || !empty($tglSelesai)): ?>
+                    <a href="penjualan.php" class="btn btn-outline btn-sm">Reset</a>
+                <?php endif; ?>
 
-            <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">Cetak / PDF</button>
-            <a href="penjualan.php?export=csv<?= !empty($tglMulai) ? '&tgl_mulai='.$tglMulai : ''; ?><?= !empty($tglSelesai) ? '&tgl_selesai='.$tglSelesai : ''; ?>" class="btn btn-outline btn-sm">Unduh CSV</a>
+                <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">Cetak / PDF</button>
+                <a href="penjualan.php?export=csv<?= !empty($tglMulai) ? '&tgl_mulai='.$tglMulai : ''; ?><?= !empty($tglSelesai) ? '&tgl_selesai='.$tglSelesai : ''; ?>" class="btn btn-outline btn-sm">Unduh CSV</a>
+            </div>
         </form>
+    </div>
+
+    <div class="table-swipe-hint">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="13 17 18 12 13 7"></polyline>
+            <polyline points="6 17 11 12 6 7"></polyline>
+        </svg>
+        <span>Geser tabel ke samping untuk melihat detail transaksi</span>
     </div>
 
     <div class="table-responsive">

@@ -193,6 +193,14 @@ $qStok = mysqli_query($conn, "SELECT * FROM stok_akun $whereSql ORDER BY sisa_st
             </div>
         </div>
 
+        <div class="table-swipe-hint">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="13 17 18 12 13 7"></polyline>
+                <polyline points="6 17 11 12 6 7"></polyline>
+            </svg>
+            <span>Geser tabel ke samping untuk melihat aksi & detail</span>
+        </div>
+
         <div class="table-responsive">
             <table class="custom-table">
                 <thead>
