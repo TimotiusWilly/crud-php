@@ -9,16 +9,22 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/includes/flash.php';
 
 require_login();
+$userId = (int)($_SESSION['user_id'] ?? 0);
 
 $tglMulai = $_GET['tgl_mulai'] ?? '';
 $tglSelesai = $_GET['tgl_selesai'] ?? '';
+$search = trim($_GET['search'] ?? '');
 
 // Handle Ekspor ke CSV / Excel
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
-    $whereExp = [];
+    $whereExp = ["s.user_id = $userId"];
     if (!empty($tglMulai)) $whereExp[] = "p.tanggal_jual >= '" . mysqli_real_escape_string($conn, $tglMulai) . "'";
     if (!empty($tglSelesai)) $whereExp[] = "p.tanggal_jual <= '" . mysqli_real_escape_string($conn, $tglSelesai) . "'";
-    $whereExpSql = count($whereExp) > 0 ? "WHERE " . implode(" AND ", $whereExp) : "";
+    if (!empty($search)) {
+        $safeSearch = mysqli_real_escape_string($conn, $search);
+        $whereExp[] = "(LOWER(s.nama_akun) LIKE LOWER('%$safeSearch%') OR LOWER(p.catatan) LIKE LOWER('%$safeSearch%'))";
+    }
+    $whereExpSql = "WHERE " . implode(" AND ", $whereExp);
 
     $qExp = mysqli_query($conn, "SELECT p.*, s.nama_akun FROM penjualan p JOIN stok_akun s ON p.stok_id = s.id $whereExpSql ORDER BY p.tanggal_jual DESC");
 
@@ -47,19 +53,25 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
 
 require_once __DIR__ . '/includes/header.php';
 
-$whereClauses = [];
+$whereClauses = ["s.user_id = $userId"];
 if (!empty($tglMulai)) $whereClauses[] = "p.tanggal_jual >= '" . mysqli_real_escape_string($conn, $tglMulai) . "'";
 if (!empty($tglSelesai)) $whereClauses[] = "p.tanggal_jual <= '" . mysqli_real_escape_string($conn, $tglSelesai) . "'";
-$whereSql = count($whereClauses) > 0 ? "WHERE " . implode(" AND ", $whereClauses) : "";
+if (!empty($search)) {
+    $safeSearch = mysqli_real_escape_string($conn, $search);
+    $whereClauses[] = "(LOWER(s.nama_akun) LIKE LOWER('%$safeSearch%') OR LOWER(p.catatan) LIKE LOWER('%$safeSearch%'))";
+}
+$whereSql = "WHERE " . implode(" AND ", $whereClauses);
 
-// Hitung total agregat keuangan
+// Hitung total agregat keuangan (Khusus User Ini)
 $qAgregat = mysqli_query($conn, "SELECT 
     COUNT(*) AS total_transaksi,
-    SUM(jumlah_terjual) AS total_unit_terjual,
-    SUM(modal_terjual) AS total_modal,
-    SUM(harga_jual) AS total_omzet,
-    SUM(laba_bersih) AS total_laba 
-    FROM penjualan p $whereSql");
+    SUM(p.jumlah_terjual) AS total_unit_terjual,
+    SUM(p.modal_terjual) AS total_modal,
+    SUM(p.harga_jual) AS total_omzet,
+    SUM(p.laba_bersih) AS total_laba 
+    FROM penjualan p 
+    JOIN stok_akun s ON p.stok_id = s.id 
+    $whereSql");
 $agregat = mysqli_fetch_assoc($qAgregat);
 
 $totTransaksi = (int)($agregat['total_transaksi'] ?? 0);
@@ -125,9 +137,18 @@ $qPenjualan = mysqli_query($conn, "SELECT p.*, s.nama_akun
         <div class="table-title-wrap">
             <h3 class="table-title">Riwayat Penjualan & Laba</h3>
             <span class="table-subtitle">Filter periode transaksi</span>
+            <?php if (!empty($search)): ?>
+                <div style="margin-top: 6px; display: inline-flex; align-items: center; gap: 8px; background: #e0f2fe; color: #0369a1; padding: 4px 12px; border-radius: 20px; font-size: 0.78rem; font-weight: 600;">
+                    <span>Pencarian: <strong>"<?= clean($search); ?>"</strong></span>
+                    <a href="penjualan.php<?= (!empty($tglMulai) || !empty($tglSelesai)) ? '?tgl_mulai=' . urlencode($tglMulai) . '&tgl_selesai=' . urlencode($tglSelesai) : ''; ?>" style="color: #0284c7; text-decoration: none; font-size: 1.1rem; line-height: 1;" title="Hapus filter pencarian">&times;</a>
+                </div>
+            <?php endif; ?>
         </div>
 
         <form action="penjualan.php" method="GET" class="filter-form-box">
+            <?php if (!empty($search)): ?>
+                <input type="hidden" name="search" value="<?= clean($search); ?>">
+            <?php endif; ?>
             <div class="filter-dates-group">
                 <div class="date-field">
                     <span class="date-label">Dari</span>
@@ -142,12 +163,12 @@ $qPenjualan = mysqli_query($conn, "SELECT p.*, s.nama_akun
 
             <div class="filter-buttons-group">
                 <button type="submit" class="btn btn-dark btn-sm">Filter</button>
-                <?php if (!empty($tglMulai) || !empty($tglSelesai)): ?>
+                <?php if (!empty($tglMulai) || !empty($tglSelesai) || !empty($search)): ?>
                     <a href="penjualan.php" class="btn btn-outline btn-sm">Reset</a>
                 <?php endif; ?>
 
                 <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">Cetak / PDF</button>
-                <a href="penjualan.php?export=csv<?= !empty($tglMulai) ? '&tgl_mulai='.$tglMulai : ''; ?><?= !empty($tglSelesai) ? '&tgl_selesai='.$tglSelesai : ''; ?>" class="btn btn-outline btn-sm">Unduh CSV</a>
+                <a href="penjualan.php?export=csv<?= !empty($tglMulai) ? '&tgl_mulai=' . urlencode($tglMulai) : ''; ?><?= !empty($tglSelesai) ? '&tgl_selesai=' . urlencode($tglSelesai) : ''; ?><?= !empty($search) ? '&search=' . urlencode($search) : ''; ?>" class="btn btn-outline btn-sm">Unduh CSV</a>
             </div>
         </form>
     </div>
@@ -179,8 +200,9 @@ $qPenjualan = mysqli_query($conn, "SELECT p.*, s.nama_akun
                 <?php if ($totTransaksi > 0): ?>
                     <?php $no = 1; while ($trx = mysqli_fetch_assoc($qPenjualan)): 
                         $laba = (float)$trx['laba_bersih'];
+                        $searchData = strtolower(clean($trx['nama_akun'] . ' ' . $trx['catatan'] . ' ' . $trx['tanggal_jual'] . ' ' . $trx['harga_jual'] . ' ' . $trx['modal_terjual']));
                     ?>
-                        <tr>
+                        <tr class="penjualan-row" data-search="<?= $searchData; ?>">
                             <td><?= $no++; ?></td>
                             <td><?= format_tanggal($trx['tanggal_jual']); ?></td>
                             <td><strong><?= clean($trx['nama_akun']); ?></strong></td>
@@ -207,9 +229,16 @@ $qPenjualan = mysqli_query($conn, "SELECT p.*, s.nama_akun
                         </tr>
                     <?php endwhile; ?>
                 <?php else: ?>
-                    <tr>
+                    <tr class="initial-empty-row">
                         <td colspan="9" style="text-align: center; padding: 40px; color: var(--text-secondary);">
-                            Belum ada riwayat penjualan pada periode ini.
+                            <?php if (!empty($search)): ?>
+                                Tidak ditemukan transaksi penjualan dengan kata kunci <strong>"<?= clean($search); ?>"</strong>.
+                                <div style="margin-top: 12px;">
+                                    <a href="penjualan.php" class="btn btn-outline btn-sm">Reset Pencarian</a>
+                                </div>
+                            <?php else: ?>
+                                Belum ada riwayat penjualan pada periode ini.
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php endif; ?>

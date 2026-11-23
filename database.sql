@@ -25,9 +25,10 @@ CREATE TABLE IF NOT EXISTS `users` (
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- 2. Tabel Stok Akun (Pencatatan Modal & Jumlah Akun)
+-- 2. Tabel Stok Akun (Pencatatan Modal & Jumlah Akun per User)
 CREATE TABLE IF NOT EXISTS `stok_akun` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `user_id` INT NOT NULL,
     `tanggal_beli` DATE NOT NULL,
     `nama_akun` VARCHAR(150) NOT NULL,
     `modal` DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
@@ -35,7 +36,8 @@ CREATE TABLE IF NOT EXISTS `stok_akun` (
     `sisa_stok` INT NOT NULL DEFAULT 1,
     `catatan_login` TEXT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT `fk_stok_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
 -- 3. Tabel Penjualan (Pencatatan Hasil Jual & Kalkulasi Laba)

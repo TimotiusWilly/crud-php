@@ -36,8 +36,8 @@ function require_login() {
 function get_logged_user() {
     if (!is_logged_in()) return null;
     return [
-        'id' => $_SESSION['user_id'],
-        'username' => $_SESSION['username'],
-        'nama_lengkap' => $_SESSION['nama_lengkap']
+        'id' => $_SESSION['user_id'] ?? 0,
+        'username' => $_SESSION['username'] ?? 'User',
+        'nama_lengkap' => $_SESSION['nama_lengkap'] ?? ($_SESSION['username'] ?? 'User')
     ];
 }

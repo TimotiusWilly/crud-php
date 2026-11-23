@@ -8,6 +8,7 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/includes/flash.php';
 
 require_login();
+$userId = (int)($_SESSION['user_id'] ?? 0);
 
 // Handle Tambah Stok Akun Baru (diproses sebelum HTML dirender)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'tambah_stok') {
@@ -15,19 +16,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $namaAkun = trim($_POST['nama_akun'] ?? '');
     $modal = (float)($_POST['modal'] ?? 0);
     $jumlah = (int)($_POST['jumlah_total'] ?? 1);
+    if ($jumlah <= 0) $jumlah = 1;
     $catatanLogin = trim($_POST['catatan_login'] ?? '');
 
     if (empty($namaAkun)) {
         set_flash('error', 'Nama/keterangan akun tidak boleh kosong.');
     } elseif ($modal < 0) {
         set_flash('error', 'Modal tidak boleh bernilai negatif.');
-    } elseif ($jumlah <= 0) {
-        set_flash('error', 'Jumlah akun minimal 1.');
     } else {
-        $stmt = mysqli_prepare($conn, "INSERT INTO stok_akun (tanggal_beli, nama_akun, modal, jumlah_total, sisa_stok, catatan_login) VALUES (?, ?, ?, ?, ?, ?)");
-        mysqli_stmt_bind_param($stmt, "ssdiis", $tglBeli, $namaAkun, $modal, $jumlah, $jumlah, $catatanLogin);
+        $stmt = mysqli_prepare($conn, "INSERT INTO stok_akun (user_id, tanggal_beli, nama_akun, modal, jumlah_total, sisa_stok, catatan_login) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        mysqli_stmt_bind_param($stmt, "issdiis", $userId, $tglBeli, $namaAkun, $modal, $jumlah, $jumlah, $catatanLogin);
         if (mysqli_stmt_execute($stmt)) {
-            set_flash('success', "Stok '$namaAkun' ($jumlah akun) berhasil ditambahkan dengan modal " . format_rupiah($modal) . ".");
+            set_flash('success', "Stok '$namaAkun' berhasil ditambahkan dengan modal " . format_rupiah($modal) . ".");
         } else {
             set_flash('error', 'Gagal menambahkan stok: ' . mysqli_error($conn));
         }
@@ -40,22 +40,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 $pageTitle = 'Overview';
 require_once __DIR__ . '/includes/header.php';
 
-// 1. Hitung Modal Tertahan di Stok (Uang Nyangkut) & Sisa Akun Ready
+// 1. Hitung Modal Tertahan di Stok (Uang Nyangkut) & Sisa Akun Ready (Khusus User Ini)
 $qModalNyangkut = mysqli_query($conn, "SELECT 
     SUM((modal / jumlah_total) * sisa_stok) AS modal_nyangkut,
     SUM(sisa_stok) AS total_sisa_akun 
     FROM stok_akun 
-    WHERE sisa_stok > 0");
+    WHERE user_id = $userId AND sisa_stok > 0");
 $dataModal = mysqli_fetch_assoc($qModalNyangkut);
 $modalNyangkut = (float)($dataModal['modal_nyangkut'] ?? 0);
 $totalSisaAkun = (int)($dataModal['total_sisa_akun'] ?? 0);
 
-// 2. Hitung Total Laba Bersih & Total Akun Terjual dari Tabel Penjualan
+// 2. Hitung Total Laba Bersih & Total Akun Terjual dari Tabel Penjualan (Khusus User Ini)
 $qLaba = mysqli_query($conn, "SELECT 
-    SUM(jumlah_terjual) AS total_terjual,
-    SUM(harga_jual) AS total_omzet,
-    SUM(laba_bersih) AS total_laba 
-    FROM penjualan");
+    SUM(p.jumlah_terjual) AS total_terjual,
+    SUM(p.harga_jual) AS total_omzet,
+    SUM(p.laba_bersih) AS total_laba 
+    FROM penjualan p 
+    JOIN stok_akun s ON p.stok_id = s.id 
+    WHERE s.user_id = $userId");
 $dataLaba = mysqli_fetch_assoc($qLaba);
 $totalAkunTerjual = (int)($dataLaba['total_terjual'] ?? 0);
 $totalOmzet = (float)($dataLaba['total_omzet'] ?? 0);
@@ -65,7 +67,7 @@ $totalLabaBersih = (float)($dataLaba['total_laba'] ?? 0);
 $filter = $_GET['filter'] ?? 'semua';
 $search = trim($_GET['search'] ?? '');
 
-$where = [];
+$where = ["user_id = $userId"];
 if ($filter === 'ready') {
     $where[] = "sisa_stok > 0";
 } elseif ($filter === 'habis') {
@@ -74,47 +76,35 @@ if ($filter === 'ready') {
 
 if (!empty($search)) {
     $safeSearch = mysqli_real_escape_string($conn, $search);
-    $where[] = "(nama_akun LIKE '%$safeSearch%' OR catatan_login LIKE '%$safeSearch%')";
+    $where[] = "(LOWER(nama_akun) LIKE LOWER('%$safeSearch%') OR LOWER(catatan_login) LIKE LOWER('%$safeSearch%'))";
 }
 
-$whereSql = count($where) > 0 ? "WHERE " . implode(" AND ", $where) : "";
+$whereSql = "WHERE " . implode(" AND ", $where);
 $qStok = mysqli_query($conn, "SELECT * FROM stok_akun $whereSql ORDER BY sisa_stok > 0 DESC, id DESC");
 ?>
 
-<!-- SECTION 1: TOP GRID (PORTFOLIO CARD + YOUR ASSETS PASTEL CARDS) -->
+<!-- SECTION 1: TOP GRID (MODAL TERTAHAN CARD + YOUR ASSETS PASTEL CARDS) -->
 <div class="top-dashboard-grid">
-    <!-- KIRI: PORTFOLIO BALANCE CARD -->
+    <!-- KIRI: MODAL TERTAHAN CARD -->
     <div>
         <div class="section-label-row">
-            <span class="section-label">Portfolio</span>
+            <span class="section-label">Modal Tertahan</span>
         </div>
         
         <div class="portfolio-card">
             <div class="portfolio-card-header">
                 <div>
                     <div class="portfolio-balance-amount"><?= format_rupiah($modalNyangkut); ?></div>
-                    <div class="portfolio-balance-label">Modal Tertahan di Stok (Active Inventory)</div>
+                    <div class="portfolio-balance-label">Modal Tertahan di Stok</div>
                 </div>
                 <div class="balance-target-tag">
                     <?= $totalSisaAkun; ?> Akun Ready
                 </div>
             </div>
 
-            <!-- Wave Graph Spline SVG persis di gambar -->
-            <svg class="portfolio-wave-svg" viewBox="0 0 300 60" preserveAspectRatio="none">
-                <path d="M0,45 C40,43 70,35 110,38 C150,42 190,20 220,25 C240,28 260,10 300,18" 
-                      fill="none" stroke="#60a5fa" stroke-width="2.5" stroke-linecap="round"/>
-                <circle cx="220" cy="25" r="4" fill="#3b82f6"/>
-            </svg>
-
-            <!-- Time Filter Range Pills -->
-            <div class="time-range-pills">
-                <span class="time-pill">1H</span>
-                <span class="time-pill">24H</span>
-                <span class="time-pill active">1W</span>
-                <span class="time-pill">1M</span>
-                <span class="time-pill">1Y</span>
-                <span class="time-pill">ALL</span>
+            <div class="asset-bottom-row">
+                <div class="asset-icon-pill">MT</div>
+                <div class="asset-status-pill">Modal Tertahan</div>
             </div>
         </div>
     </div>
@@ -183,13 +173,19 @@ $qStok = mysqli_query($conn, "SELECT * FROM stok_akun $whereSql ORDER BY sisa_st
             <div>
                 <h3 style="font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em;">Daftar Stok Akun</h3>
                 <span style="font-size: 0.8rem; color: var(--text-secondary);">Inventaris aktif & riwayat modal</span>
+                <?php if (!empty($search)): ?>
+                    <div style="margin-top: 6px; display: inline-flex; align-items: center; gap: 8px; background: #e0f2fe; color: #0369a1; padding: 4px 12px; border-radius: 20px; font-size: 0.78rem; font-weight: 600;">
+                        <span>Pencarian: <strong>"<?= clean($search); ?>"</strong></span>
+                        <a href="index.php<?= ($filter !== 'semua') ? '?filter=' . urlencode($filter) : ''; ?>" style="color: #0284c7; text-decoration: none; font-size: 1.1rem; line-height: 1;" title="Hapus filter pencarian">&times;</a>
+                    </div>
+                <?php endif; ?>
             </div>
 
             <!-- Filter Pills Tabs persis di gambar -->
             <div class="table-filter-pills">
-                <a href="index.php?filter=semua" class="filter-chip <?= ($filter === 'semua') ? 'active' : ''; ?>">Semua</a>
-                <a href="index.php?filter=ready" class="filter-chip <?= ($filter === 'ready') ? 'active' : ''; ?>">Ready</a>
-                <a href="index.php?filter=habis" class="filter-chip <?= ($filter === 'habis') ? 'active' : ''; ?>">Habis</a>
+                <a href="index.php?filter=semua<?= !empty($search) ? '&search=' . urlencode($search) : ''; ?>" class="filter-chip <?= ($filter === 'semua') ? 'active' : ''; ?>">Semua</a>
+                <a href="index.php?filter=ready<?= !empty($search) ? '&search=' . urlencode($search) : ''; ?>" class="filter-chip <?= ($filter === 'ready') ? 'active' : ''; ?>">Ready</a>
+                <a href="index.php?filter=habis<?= !empty($search) ? '&search=' . urlencode($search) : ''; ?>" class="filter-chip <?= ($filter === 'habis') ? 'active' : ''; ?>">Habis</a>
             </div>
         </div>
 
@@ -218,8 +214,9 @@ $qStok = mysqli_query($conn, "SELECT * FROM stok_akun $whereSql ORDER BY sisa_st
                             $modalPerAkun = ($s['jumlah_total'] > 0) ? ($s['modal'] / $s['jumlah_total']) : $s['modal'];
                             $isReady = $s['sisa_stok'] > 0;
                             $inisial = strtoupper(substr($s['nama_akun'], 0, 2));
+                            $searchData = strtolower(clean($s['nama_akun'] . ' ' . $s['catatan_login'] . ' ' . $s['tanggal_beli'] . ' ' . $s['modal']));
                         ?>
-                            <tr>
+                            <tr class="stok-row" data-search="<?= $searchData; ?>">
                                 <td>
                                     <div style="display: flex; align-items: center; gap: 12px;">
                                         <div class="account-avatar-sq"><?= $inisial; ?></div>
@@ -245,7 +242,7 @@ $qStok = mysqli_query($conn, "SELECT * FROM stok_akun $whereSql ORDER BY sisa_st
                                 <td style="text-align: right;">
                                     <div class="btn-group">
                                         <?php if ($isReady): ?>
-                                            <a href="jual.php?id=<?= $s['id']; ?>" class="btn btn-dark btn-sm" title="Jual Akun">
+                                             <a href="jual.php?id=<?= $s['id']; ?>" class="btn btn-dark btn-sm" title="Jual Akun">
                                                 Jual
                                             </a>
                                         <?php endif; ?>
@@ -271,9 +268,16 @@ $qStok = mysqli_query($conn, "SELECT * FROM stok_akun $whereSql ORDER BY sisa_st
                             </tr>
                         <?php endwhile; ?>
                     <?php else: ?>
-                        <tr>
+                        <tr class="initial-empty-row">
                             <td colspan="5" style="text-align: center; padding: 40px; color: var(--text-secondary);">
-                                Belum ada data stok akun. Silakan tambah lewat form di sebelah kanan.
+                                <?php if (!empty($search)): ?>
+                                    Tidak ditemukan stok akun dengan kata kunci <strong>"<?= clean($search); ?>"</strong>.
+                                    <div style="margin-top: 12px;">
+                                        <a href="index.php" class="btn btn-outline btn-sm">Reset Pencarian</a>
+                                    </div>
+                                <?php else: ?>
+                                    Belum ada data stok akun. Silakan tambah lewat form di sebelah kanan.
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endif; ?>
@@ -286,26 +290,21 @@ $qStok = mysqli_query($conn, "SELECT * FROM stok_akun $whereSql ORDER BY sisa_st
     <div class="action-dark-card" id="formInputStok">
         <h3 class="action-dark-title">Tambah Stok Akun Baru</h3>
         <p class="action-dark-desc">
-            Input modal pembelian dan jumlah akun yang Anda beli untuk mengupdate inventaris secara instan.
+            Input modal pembelian akun yang Anda beli untuk mengupdate inventaris secara instan.
         </p>
 
         <form action="index.php" method="POST">
             <input type="hidden" name="action" value="tambah_stok">
+            <input type="hidden" name="jumlah_total" value="1">
 
             <div class="form-group-dark">
                 <label class="form-label-dark">Nama / Jenis Akun</label>
                 <input type="text" name="nama_akun" class="form-control-dark" placeholder="Contoh: Akun MLBB, Valorant" required>
             </div>
 
-            <div style="display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 10px; margin-bottom: 14px;">
-                <div>
-                    <label class="form-label-dark">Modal Beli (Rp)</label>
-                    <input type="number" name="modal" class="form-control-dark" placeholder="0" min="0" step="1000" required>
-                </div>
-                <div>
-                    <label class="form-label-dark">Jumlah</label>
-                    <input type="number" name="jumlah_total" class="form-control-dark" value="1" min="1" required>
-                </div>
+            <div class="form-group-dark">
+                <label class="form-label-dark">Modal Beli (Rp)</label>
+                <input type="number" name="modal" class="form-control-dark" placeholder="0" min="0" step="1000" required>
             </div>
 
             <div class="form-group-dark">

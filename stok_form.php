@@ -8,6 +8,7 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/includes/flash.php';
 
 require_login();
+$userId = (int)($_SESSION['user_id'] ?? 0);
 
 $id = (int)($_GET['id'] ?? 0);
 if ($id <= 0) {
@@ -16,8 +17,8 @@ if ($id <= 0) {
     exit;
 }
 
-$stmt = mysqli_prepare($conn, "SELECT * FROM stok_akun WHERE id = ? LIMIT 1");
-mysqli_stmt_bind_param($stmt, "i", $id);
+$stmt = mysqli_prepare($conn, "SELECT * FROM stok_akun WHERE id = ? AND user_id = ? LIMIT 1");
+mysqli_stmt_bind_param($stmt, "ii", $id, $userId);
 mysqli_stmt_execute($stmt);
 $res = mysqli_stmt_get_result($stmt);
 $stok = mysqli_fetch_assoc($res);
@@ -53,8 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Hitung sisa stok baru
         $sisaStokBaru = $jumlahTotal - $sudahTerjual;
 
-        $upd = mysqli_prepare($conn, "UPDATE stok_akun SET tanggal_beli = ?, nama_akun = ?, modal = ?, jumlah_total = ?, sisa_stok = ?, catatan_login = ? WHERE id = ?");
-        mysqli_stmt_bind_param($upd, "ssdiisi", $tglBeli, $namaAkun, $modal, $jumlahTotal, $sisaStokBaru, $catatanLogin, $id);
+        $upd = mysqli_prepare($conn, "UPDATE stok_akun SET tanggal_beli = ?, nama_akun = ?, modal = ?, jumlah_total = ?, sisa_stok = ?, catatan_login = ? WHERE id = ? AND user_id = ?");
+        mysqli_stmt_bind_param($upd, "ssdiisii", $tglBeli, $namaAkun, $modal, $jumlahTotal, $sisaStokBaru, $catatanLogin, $id, $userId);
         
         if (mysqli_stmt_execute($upd)) {
             // Update juga modal_terjual dan laba_bersih di riwayat penjualan jika modal per akun berubah

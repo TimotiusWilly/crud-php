@@ -8,13 +8,14 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/includes/flash.php';
 
 require_login();
+$userId = (int)($_SESSION['user_id'] ?? 0);
 
 $id = (int)($_GET['id'] ?? 0);
 
 if ($id > 0) {
-    // Ambil data transaksi penjualan
-    $stmt = mysqli_prepare($conn, "SELECT p.*, s.nama_akun FROM penjualan p JOIN stok_akun s ON p.stok_id = s.id WHERE p.id = ? LIMIT 1");
-    mysqli_stmt_bind_param($stmt, "i", $id);
+    // Ambil data transaksi penjualan milik user yang sedang login
+    $stmt = mysqli_prepare($conn, "SELECT p.*, s.nama_akun FROM penjualan p JOIN stok_akun s ON p.stok_id = s.id WHERE p.id = ? AND s.user_id = ? LIMIT 1");
+    mysqli_stmt_bind_param($stmt, "ii", $id, $userId);
     mysqli_stmt_execute($stmt);
     $res = mysqli_stmt_get_result($stmt);
     $trx = mysqli_fetch_assoc($res);
@@ -24,8 +25,8 @@ if ($id > 0) {
         mysqli_begin_transaction($conn);
         try {
             // 1. Kembalikan sisa_stok ke stok_akun
-            $updStok = mysqli_prepare($conn, "UPDATE stok_akun SET sisa_stok = sisa_stok + ? WHERE id = ?");
-            mysqli_stmt_bind_param($updStok, "ii", $trx['jumlah_terjual'], $trx['stok_id']);
+            $updStok = mysqli_prepare($conn, "UPDATE stok_akun SET sisa_stok = sisa_stok + ? WHERE id = ? AND user_id = ?");
+            mysqli_stmt_bind_param($updStok, "iii", $trx['jumlah_terjual'], $trx['stok_id'], $userId);
             mysqli_stmt_execute($updStok);
             mysqli_stmt_close($updStok);
 
