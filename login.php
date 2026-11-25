@@ -112,13 +112,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         .blue-card-content {
             position: relative;
             z-index: 2;
+            width: 100%;
             text-align: center;
             color: #ffffff;
-            padding: 30px 24px;
+            padding: 30px 24px 30px calc(17.24% + 24px);
             display: flex;
             flex-direction: column;
             align-items: center;
-            margin-left: 22%; /* Shift content right, clear from overlapping white card */
         }
 
         .welcome-title {

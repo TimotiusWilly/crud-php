@@ -45,5 +45,5 @@ if ($id > 0) {
     }
 }
 
-header("Location: penjualan.php");
+header("Location: stok.php");
 exit;

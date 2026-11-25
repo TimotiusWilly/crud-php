@@ -10,7 +10,7 @@ require_once __DIR__ . '/includes/flash.php';
 require_login();
 $userId = (int)($_SESSION['user_id'] ?? 0);
 
-// Handle Tambah Stok Akun Baru (diproses sebelum HTML dirender)
+// Handle Tambah Stok Akun Baru dari Dashboard Mingguan
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'tambah_stok') {
     $tglBeli = $_POST['tanggal_beli'] ?? date('Y-m-d');
     $namaAkun = trim($_POST['nama_akun'] ?? '');
@@ -18,6 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $jumlah = (int)($_POST['jumlah_total'] ?? 1);
     if ($jumlah <= 0) $jumlah = 1;
     $catatanLogin = trim($_POST['catatan_login'] ?? '');
+    $redirectBulan = preg_match('/^\d{4}-\d{2}$/', substr($tglBeli, 0, 7)) ? substr($tglBeli, 0, 7) : date('Y-m');
 
     if (empty($namaAkun)) {
         set_flash('error', 'Nama/keterangan akun tidak boleh kosong.');
@@ -33,295 +34,380 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
         mysqli_stmt_close($stmt);
     }
-    header("Location: index.php");
+    header("Location: index.php?bulan=" . urlencode($redirectBulan) . "#rekapSection");
     exit;
 }
 
 $pageTitle = 'Overview';
 require_once __DIR__ . '/includes/header.php';
 
-// 1. Hitung Modal Tertahan di Stok (Uang Nyangkut) & Sisa Akun Ready (Khusus User Ini)
-$qModalNyangkut = mysqli_query($conn, "SELECT 
-    SUM((modal / jumlah_total) * sisa_stok) AS modal_nyangkut,
-    SUM(sisa_stok) AS total_sisa_akun 
-    FROM stok_akun 
-    WHERE user_id = $userId AND sisa_stok > 0");
-$dataModal = mysqli_fetch_assoc($qModalNyangkut);
-$modalNyangkut = (float)($dataModal['modal_nyangkut'] ?? 0);
-$totalSisaAkun = (int)($dataModal['total_sisa_akun'] ?? 0);
-
-// 2. Hitung Total Laba Bersih & Total Akun Terjual dari Tabel Penjualan (Khusus User Ini)
-$qLaba = mysqli_query($conn, "SELECT 
-    SUM(p.jumlah_terjual) AS total_terjual,
-    SUM(p.harga_jual) AS total_omzet,
-    SUM(p.laba_bersih) AS total_laba 
-    FROM penjualan p 
-    JOIN stok_akun s ON p.stok_id = s.id 
-    WHERE s.user_id = $userId");
-$dataLaba = mysqli_fetch_assoc($qLaba);
-$totalAkunTerjual = (int)($dataLaba['total_terjual'] ?? 0);
-$totalOmzet = (float)($dataLaba['total_omzet'] ?? 0);
-$totalLabaBersih = (float)($dataLaba['total_laba'] ?? 0);
-
-// Filter status stok
-$filter = $_GET['filter'] ?? 'semua';
-$search = trim($_GET['search'] ?? '');
-
-$where = ["user_id = $userId"];
-if ($filter === 'ready') {
-    $where[] = "sisa_stok > 0";
-} elseif ($filter === 'habis') {
-    $where[] = "sisa_stok = 0";
+// ==========================================
+// LOGIKA REKAPITULASI MINGGUAN & BULANAN
+// ==========================================
+$selectedBulan = $_GET['bulan'] ?? date('Y-m');
+if (!preg_match('/^\d{4}-\d{2}$/', $selectedBulan)) {
+    $selectedBulan = date('Y-m');
 }
 
-if (!empty($search)) {
-    $safeSearch = mysqli_real_escape_string($conn, $search);
-    $where[] = "(LOWER(nama_akun) LIKE LOWER('%$safeSearch%') OR LOWER(catatan_login) LIKE LOWER('%$safeSearch%'))";
+$tahun = (int)date('Y', strtotime($selectedBulan . '-01'));
+$bulan = (int)date('m', strtotime($selectedBulan . '-01'));
+$daysInMonth = (int)date('t', strtotime($selectedBulan . '-01'));
+$isCurrentMonth = ($selectedBulan === date('Y-m'));
+
+$prevMonth = date('Y-m', strtotime($selectedBulan . '-01 -1 month'));
+$nextMonth = date('Y-m', strtotime($selectedBulan . '-01 +1 month'));
+
+// Filter minggu untuk tabel stok (1, 2, 3, 4, atau 0 untuk semua)
+$selectedMinggu = isset($_GET['minggu']) ? (int)$_GET['minggu'] : 0;
+if ($selectedMinggu < 0 || $selectedMinggu > 4) {
+    $selectedMinggu = 0;
 }
 
-$whereSql = "WHERE " . implode(" AND ", $where);
-$qStok = mysqli_query($conn, "SELECT * FROM stok_akun $whereSql ORDER BY sisa_stok > 0 DESC, id DESC");
+// 4 Pembagian Minggu per Bulan (7 hari per minggu, minggu ke-4 sampai akhir bulan)
+$weeks = [
+    1 => [
+        'start' => sprintf('%04d-%02d-01', $tahun, $bulan),
+        'end'   => sprintf('%04d-%02d-07', $tahun, $bulan),
+        'label' => 'Minggu 1',
+        'range' => '01 - 07',
+        'days'  => 7
+    ],
+    2 => [
+        'start' => sprintf('%04d-%02d-08', $tahun, $bulan),
+        'end'   => sprintf('%04d-%02d-14', $tahun, $bulan),
+        'label' => 'Minggu 2',
+        'range' => '08 - 14',
+        'days'  => 7
+    ],
+    3 => [
+        'start' => sprintf('%04d-%02d-15', $tahun, $bulan),
+        'end'   => sprintf('%04d-%02d-21', $tahun, $bulan),
+        'label' => 'Minggu 3',
+        'range' => '15 - 21',
+        'days'  => 7
+    ],
+    4 => [
+        'start' => sprintf('%04d-%02d-22', $tahun, $bulan),
+        'end'   => sprintf('%04d-%02d-%02d', $tahun, $bulan, $daysInMonth),
+        'label' => 'Minggu 4',
+        'range' => '22 - ' . $daysInMonth,
+        'days'  => $daysInMonth - 21
+    ]
+];
+
+$todayStr = date('Y-m-d');
+$monthSummary = [
+    'take_unit'   => 0,
+    'uang_keluar' => 0,
+    'unit_terjual'=> 0,
+    'uang_masuk'  => 0,
+    'laba_bersih' => 0,
+    'arus_kas'    => 0
+];
+$weeklyData = [];
+
+foreach ($weeks as $wNum => $w) {
+    $isCurrentWeek = ($todayStr >= $w['start'] && $todayStr <= $w['end']);
+
+    // 1. Akun Di-take & Uang Keluar (Modal Beli) pada minggu ini
+    $qStokW = mysqli_query($conn, "SELECT 
+        COUNT(id) AS jml_trx,
+        COALESCE(SUM(jumlah_total), 0) AS total_unit,
+        COALESCE(SUM(modal), 0) AS total_keluar 
+        FROM stok_akun 
+        WHERE user_id = $userId 
+        AND tanggal_beli >= '{$w['start']}' AND tanggal_beli <= '{$w['end']}'");
+    $dStokW = mysqli_fetch_assoc($qStokW);
+
+    // 2. Akun Terjual, Uang Masuk (Omzet), dan Laba Bersih pada minggu ini
+    $qJualW = mysqli_query($conn, "SELECT 
+        COALESCE(SUM(p.jumlah_terjual), 0) AS unit_terjual,
+        COALESCE(SUM(p.harga_jual), 0) AS total_masuk,
+        COALESCE(SUM(p.laba_bersih), 0) AS total_laba 
+        FROM penjualan p 
+        JOIN stok_akun s ON p.stok_id = s.id 
+        WHERE s.user_id = $userId 
+        AND p.tanggal_jual >= '{$w['start']}' AND p.tanggal_jual <= '{$w['end']}'");
+    $dJualW = mysqli_fetch_assoc($qJualW);
+
+    $unitTake = (int)$dStokW['total_unit'];
+    $uangKeluar = (float)$dStokW['total_keluar'];
+    $unitJual = (int)$dJualW['unit_terjual'];
+    $uangMasuk = (float)$dJualW['total_masuk'];
+    $laba = (float)$dJualW['total_laba'];
+    $arusKas = $uangMasuk - $uangKeluar;
+
+    $weeklyData[$wNum] = [
+        'info'          => $w,
+        'is_current'    => $isCurrentWeek,
+        'take_unit'     => $unitTake,
+        'uang_keluar'   => $uangKeluar,
+        'unit_terjual'  => $unitJual,
+        'uang_masuk'    => $uangMasuk,
+        'laba_bersih'   => $laba,
+        'arus_kas'      => $arusKas
+    ];
+
+    $monthSummary['take_unit']    += $unitTake;
+    $monthSummary['uang_keluar']  += $uangKeluar;
+    $monthSummary['unit_terjual'] += $unitJual;
+    $monthSummary['uang_masuk']   += $uangMasuk;
+    $monthSummary['laba_bersih']  += $laba;
+    $monthSummary['arus_kas']     += $arusKas;
+}
+
 ?>
 
-<!-- SECTION 1: TOP GRID (MODAL TERTAHAN CARD + YOUR ASSETS PASTEL CARDS) -->
-<div class="top-dashboard-grid">
-    <!-- KIRI: MODAL TERTAHAN CARD -->
-    <div>
-        <div class="section-label-row">
-            <span class="section-label">Modal Tertahan</span>
+<!-- SECTION REKAPITULASI MINGGUAN & BULANAN -->
+<div class="rekap-section-wrapper" id="rekapSection">
+    <div class="rekap-header-row">
+        <div class="rekap-title-block">
+            <h2>Rekap Performa Mingguan & Bulanan</h2>
+            <p>Pantau uang keluar beli akun, omzet masuk, dan perhitungan laba per 7 hari</p>
         </div>
-        
-        <div class="portfolio-card">
-            <div class="portfolio-card-header">
-                <div>
-                    <div class="portfolio-balance-amount"><?= format_rupiah($modalNyangkut); ?></div>
-                    <div class="portfolio-balance-label">Modal Tertahan di Stok</div>
+
+        <div class="month-navigator-pill">
+            <a href="index.php?bulan=<?= $prevMonth; ?><?= ($selectedMinggu > 0) ? '&minggu='.$selectedMinggu : ''; ?>#rekapSection" class="month-nav-btn" title="Bulan Sebelumnya">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
+            </a>
+            
+            <span class="month-current-display">
+                <?= format_bulan_tahun($selectedBulan); ?>
+            </span>
+
+            <a href="index.php?bulan=<?= $nextMonth; ?><?= ($selectedMinggu > 0) ? '&minggu='.$selectedMinggu : ''; ?>#rekapSection" class="month-nav-btn" title="Bulan Berikutnya">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+            </a>
+
+            <?php if (!$isCurrentMonth): ?>
+                <a href="index.php#rekapSection" class="month-today-btn" title="Kembali ke Bulan Sekarang">
+                    Bulan Ini
+                </a>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <!-- GRAND TOTAL HIGHLIGHT (GABUNGAN 4 MINGGU) -->
+    <div class="month-summary-banner">
+        <div class="month-summary-grid">
+            <!-- 1. Total Laba Bersih Sebulan (Hero) -->
+            <div class="month-sum-col">
+                <span class="month-sum-label">Laba Bersih Sebulan</span>
+                <div class="month-sum-val-hero <?= ($monthSummary['laba_bersih'] >= 0) ? 'text-profit' : 'text-loss'; ?>">
+                    <?= ($monthSummary['laba_bersih'] >= 0 ? '+' : '') . format_rupiah($monthSummary['laba_bersih']); ?>
                 </div>
-                <div class="balance-target-tag">
-                    <?= $totalSisaAkun; ?> Akun Ready
-                </div>
+                <span class="month-sum-sub">Akumulasi laba bersih dari 4 minggu</span>
             </div>
 
-            <div class="asset-bottom-row">
-                <div class="asset-icon-pill">MT</div>
-                <div class="asset-status-pill">Modal Tertahan</div>
+            <!-- 2. Uang Masuk / Omzet -->
+            <div class="month-sum-col">
+                <span class="month-sum-label">Total Uang Masuk</span>
+                <div class="month-sum-val"><?= format_rupiah($monthSummary['uang_masuk']); ?></div>
+            </div>
+
+            <!-- 3. Uang Keluar / Modal Beli -->
+            <div class="month-sum-col">
+                <span class="month-sum-label">Total Uang Keluar</span>
+                <div class="month-sum-val"><?= format_rupiah($monthSummary['uang_keluar']); ?></div>
+            </div>
+
+            <!-- 4. Arus Kas Bersih (Net Cashflow) -->
+            <div class="month-sum-col">
+                <span class="month-sum-label">Arus Kas Bersih</span>
+                <div class="month-sum-val <?= ($monthSummary['arus_kas'] >= 0) ? 'text-profit' : 'text-loss'; ?>">
+                    <?= ($monthSummary['arus_kas'] >= 0 ? '+' : '') . format_rupiah($monthSummary['arus_kas']); ?>
+                </div>
+                <span class="month-sum-sub">Selisih uang masuk vs uang keluar</span>
             </div>
         </div>
     </div>
 
-    <!-- KANAN: YOUR ASSETS CARDS (3 KARTU PASTEL BERDAMPINGAN) -->
-    <div>
-        <div class="section-label-row">
-            <span class="section-label">Your Assets</span>
-            <span style="font-size: 0.82rem; color: var(--text-secondary); font-weight: 600;">Ringkasan</span>
-        </div>
+    <!-- 4 KARTU MINGGUAN (7 HARI PER MINGGU) -->
+    <div class="weekly-cards-grid">
+        <?php foreach ($weeklyData as $wNum => $wData): 
+            $wInfo = $wData['info'];
+            $isSelected = ($selectedMinggu === $wNum);
+        ?>
+            <div class="week-card <?= $wData['is_current'] ? 'active-week' : ''; ?>" style="<?= $isSelected ? 'border-color: #16181a; background-color: #fcfcfd;' : ''; ?>">
+                <div>
+                    <div class="week-card-header">
+                        <div>
+                            <div class="week-title"><?= $wInfo['label']; ?></div>
+                            <div class="week-date-range"><?= $wInfo['range']; ?> <?= format_bulan_tahun($selectedBulan); ?> (<?= $wInfo['days']; ?> hari)</div>
+                        </div>
+                        <?php if ($wData['is_current']): ?>
+                            <span class="week-badge week-badge-current">Minggu Ini</span>
+                        <?php elseif ($wData['take_unit'] > 0 || $wData['unit_terjual'] > 0): ?>
+                            <span class="week-badge week-badge-past">Ada Transaksi</span>
+                        <?php endif; ?>
+                    </div>
 
-        <div class="assets-card-grid">
-            <!-- 1. Lavender Card: Sisa Stok Akun -->
-            <div class="asset-card asset-card-purple">
-                <div class="asset-top-row">
-                    <div>
-                        <div class="asset-main-val"><?= $totalSisaAkun; ?> Unit</div>
-                        <div class="asset-sub-val">Sisa Stok Ready</div>
+                    <div class="week-data-rows">
+                        <!-- Akun Di-take (Stok Masuk) -->
+                        <div class="week-data-row">
+                            <span class="week-data-lbl">Akun Di-take:</span>
+                            <span class="week-data-val">
+                                <?= $wData['take_unit']; ?> Unit
+                            </span>
+                        </div>
+                        <div class="week-data-row" style="margin-top: -4px;">
+                            <span class="week-data-lbl" style="font-size: 0.74rem;">Uang Keluar:</span>
+                            <span style="font-size: 0.8rem; font-weight: 600; color: #dc2626;">
+                                -<?= format_rupiah($wData['uang_keluar']); ?>
+                            </span>
+                        </div>
+
+                        <!-- Akun Terjual -->
+                        <div class="week-data-row" style="margin-top: 6px;">
+                            <span class="week-data-lbl">Akun Terjual:</span>
+                            <span class="week-data-val">
+                                <?= $wData['unit_terjual']; ?> Unit
+                            </span>
+                        </div>
+                        <div class="week-data-row" style="margin-top: -4px;">
+                            <span class="week-data-lbl" style="font-size: 0.74rem;">Uang Masuk:</span>
+                            <span style="font-size: 0.8rem; font-weight: 600; color: var(--pastel-green-text);">
+                                +<?= format_rupiah($wData['uang_masuk']); ?>
+                            </span>
+                        </div>
+
+                        <div class="week-divider"></div>
+
+                        <!-- Laba Bersih Minggu Ini -->
+                        <div class="week-profit-highlight">
+                            <span class="week-profit-lbl">Laba Bersih</span>
+                            <span class="week-profit-val <?= ($wData['laba_bersih'] >= 0) ? 'text-profit' : 'text-loss'; ?>">
+                                <?= ($wData['laba_bersih'] >= 0 ? '+' : '') . format_rupiah($wData['laba_bersih']); ?>
+                            </span>
+                        </div>
+
+                        <!-- Net Cashflow Minggu Ini -->
+                        <div class="week-data-row" style="padding: 0 4px; margin-top: 6px;">
+                            <span class="week-data-lbl" style="font-size: 0.74rem;">Net Cashflow:</span>
+                            <span style="font-size: 0.78rem; font-weight: 700; color: <?= ($wData['arus_kas'] >= 0) ? 'var(--pastel-green-text)' : '#dc2626'; ?>;">
+                                <?= ($wData['arus_kas'] >= 0 ? '+' : '') . format_rupiah($wData['arus_kas']); ?>
+                            </span>
+                        </div>
                     </div>
                 </div>
 
-                <div class="asset-bottom-row">
-                    <div class="asset-icon-pill">ST</div>
-                    <div class="asset-status-pill">Ready</div>
+                <!-- Tombol Aksi Minggu Ini -->
+                <?php $defaultTglMinggu = $wData['is_current'] ? $todayStr : $wInfo['start']; ?>
+                <div class="week-filter-action" style="display: flex; gap: 6px;">
+                    <a href="stok.php?bulan=<?= $selectedBulan; ?>&minggu=<?= $wNum; ?>" class="week-filter-btn" style="flex: 1;">
+                        Lihat Stok
+                    </a>
+                    <button type="button" class="week-filter-btn" style="flex: 1; cursor: pointer; background-color: #16181a; color: #ffffff; border-color: #16181a;" onclick="bukaModalTambahStok('<?= $defaultTglMinggu; ?>', '<?= clean($wInfo['label'] . ' (' . $wInfo['range'] . ' ' . format_bulan_tahun($selectedBulan) . ')'); ?>')">
+                        + Tambah
+                    </button>
                 </div>
             </div>
-
-            <!-- 2. Mint Green Card: Akun Terjual -->
-            <div class="asset-card asset-card-green">
-                <div class="asset-top-row">
-                    <div>
-                        <div class="asset-main-val"><?= $totalAkunTerjual; ?> Laku</div>
-                        <div class="asset-sub-val">Omzet: <?= format_rupiah($totalOmzet); ?></div>
-                    </div>
-                </div>
-
-                <div class="asset-bottom-row">
-                    <div class="asset-icon-pill">SL</div>
-                    <div class="asset-status-pill">Terjual</div>
-                </div>
-            </div>
-
-            <!-- 3. Soft Yellow Card: Total Laba Bersih -->
-            <div class="asset-card asset-card-yellow">
-                <div class="asset-top-row">
-                    <div>
-                        <div class="asset-main-val"><?= format_rupiah($totalLabaBersih); ?></div>
-                        <div class="asset-sub-val">Total Laba Bersih</div>
-                    </div>
-                </div>
-
-                <div class="asset-bottom-row">
-                    <div class="asset-icon-pill">PF</div>
-                    <div class="asset-status-pill">Profit</div>
-                </div>
-            </div>
-        </div>
+        <?php endforeach; ?>
     </div>
 </div>
 
-<!-- SECTION 2: BOTTOM GRID (TABLE + DARK PROMO/ACTION CARD) -->
-<div class="bottom-dashboard-grid">
-    <!-- KIRI: TABEL DAFTAR STOK AKUN -->
-    <div class="table-section-card">
-        <div class="table-top-actions">
-            <div>
-                <h3 style="font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em;">Daftar Stok Akun</h3>
-                <span style="font-size: 0.8rem; color: var(--text-secondary);">Inventaris aktif & riwayat modal</span>
-                <?php if (!empty($search)): ?>
-                    <div style="margin-top: 6px; display: inline-flex; align-items: center; gap: 8px; background: #e0f2fe; color: #0369a1; padding: 4px 12px; border-radius: 20px; font-size: 0.78rem; font-weight: 600;">
-                        <span>Pencarian: <strong>"<?= clean($search); ?>"</strong></span>
-                        <a href="index.php<?= ($filter !== 'semua') ? '?filter=' . urlencode($filter) : ''; ?>" style="color: #0284c7; text-decoration: none; font-size: 1.1rem; line-height: 1;" title="Hapus filter pencarian">&times;</a>
-                    </div>
-                <?php endif; ?>
-            </div>
-
-            <!-- Filter Pills Tabs persis di gambar -->
-            <div class="table-filter-pills">
-                <a href="index.php?filter=semua<?= !empty($search) ? '&search=' . urlencode($search) : ''; ?>" class="filter-chip <?= ($filter === 'semua') ? 'active' : ''; ?>">Semua</a>
-                <a href="index.php?filter=ready<?= !empty($search) ? '&search=' . urlencode($search) : ''; ?>" class="filter-chip <?= ($filter === 'ready') ? 'active' : ''; ?>">Ready</a>
-                <a href="index.php?filter=habis<?= !empty($search) ? '&search=' . urlencode($search) : ''; ?>" class="filter-chip <?= ($filter === 'habis') ? 'active' : ''; ?>">Habis</a>
-            </div>
-        </div>
-
-        <div class="table-swipe-hint">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="13 17 18 12 13 7"></polyline>
-                <polyline points="6 17 11 12 6 7"></polyline>
+<!-- ACTION BANNER MENUJU INVENTARIS & STOK AKUN -->
+<div style="background:#ffffff; border:1px solid var(--border-subtle); border-radius:var(--radius-card); padding:24px 28px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:18px; margin-top:10px; box-shadow:0 2px 8px rgba(0,0,0,0.02);">
+    <div style="display:flex; align-items:center; gap:16px;">
+        <div style="width:48px; height:48px; border-radius:14px; background-color:#16181a; color:#ffffff; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                <line x1="12" y1="22.08" x2="12" y2="12"></line>
             </svg>
-            <span>Geser tabel ke samping untuk melihat aksi & detail</span>
         </div>
-
-        <div class="table-responsive">
-            <table class="custom-table">
-                <thead>
-                    <tr>
-                        <th>Akun</th>
-                        <th>Total Modal</th>
-                        <th>Sisa Unit</th>
-                        <th>Modal/Unit</th>
-                        <th style="text-align: right;">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (mysqli_num_rows($qStok) > 0): ?>
-                        <?php while ($s = mysqli_fetch_assoc($qStok)): 
-                            $modalPerAkun = ($s['jumlah_total'] > 0) ? ($s['modal'] / $s['jumlah_total']) : $s['modal'];
-                            $isReady = $s['sisa_stok'] > 0;
-                            $inisial = strtoupper(substr($s['nama_akun'], 0, 2));
-                            $searchData = strtolower(clean($s['nama_akun'] . ' ' . $s['catatan_login'] . ' ' . $s['tanggal_beli'] . ' ' . $s['modal']));
-                        ?>
-                            <tr class="stok-row" data-search="<?= $searchData; ?>">
-                                <td>
-                                    <div style="display: flex; align-items: center; gap: 12px;">
-                                        <div class="account-avatar-sq"><?= $inisial; ?></div>
-                                        <div>
-                                            <strong style="display: block; font-size: 0.92rem; color: var(--text-primary);"><?= clean($s['nama_akun']); ?></strong>
-                                            <span style="font-size: 0.78rem; color: var(--text-secondary);"><?= format_tanggal($s['tanggal_beli']); ?></span>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td>
-                                    <strong><?= format_rupiah($s['modal']); ?></strong>
-                                </td>
-                                <td>
-                                    <span class="badge <?= $isReady ? 'badge-tersedia' : 'badge-habis'; ?>">
-                                        <?= (int)$s['sisa_stok']; ?> / <?= (int)$s['jumlah_total']; ?>
-                                    </span>
-                                </td>
-                                <td>
-                                    <span style="color: var(--text-secondary); font-size: 0.85rem;">
-                                        <?= format_rupiah($modalPerAkun); ?>
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="btn-group">
-                                        <?php if ($isReady): ?>
-                                             <a href="jual.php?id=<?= $s['id']; ?>" class="btn btn-dark btn-sm" title="Jual Akun">
-                                                Jual
-                                            </a>
-                                        <?php endif; ?>
-
-                                        <?php if (!empty($s['catatan_login'])): ?>
-                                            <button type="button" class="btn btn-outline btn-sm" onclick="alert('Catatan Akun:\n\n<?= addslashes(clean($s['catatan_login'])); ?>')">
-                                                Intip
-                                            </button>
-                                        <?php endif; ?>
-
-                                        <a href="stok_form.php?id=<?= $s['id']; ?>" class="btn btn-outline btn-sm" title="Edit">
-                                            Edit
-                                        </a>
-
-                                        <a href="stok_hapus.php?id=<?= $s['id']; ?>" 
-                                           class="btn btn-danger-outline btn-sm btn-confirm-delete" 
-                                           data-confirm-msg="Yakin ingin menghapus stok '<?= clean($s['nama_akun']); ?>'?" 
-                                           title="Hapus">
-                                            Hapus
-                                        </a>
-                                    </div>
-                                </td>
-                            </tr>
-                        <?php endwhile; ?>
-                    <?php else: ?>
-                        <tr class="initial-empty-row">
-                            <td colspan="5" style="text-align: center; padding: 40px; color: var(--text-secondary);">
-                                <?php if (!empty($search)): ?>
-                                    Tidak ditemukan stok akun dengan kata kunci <strong>"<?= clean($search); ?>"</strong>.
-                                    <div style="margin-top: 12px;">
-                                        <a href="index.php" class="btn btn-outline btn-sm">Reset Pencarian</a>
-                                    </div>
-                                <?php else: ?>
-                                    Belum ada data stok akun. Silakan tambah lewat form di sebelah kanan.
-                                <?php endif; ?>
-                            </td>
-                        </tr>
-                    <?php endif; ?>
-                </tbody>
-            </table>
+        <div>
+            <h3 style="font-size:1.1rem; font-weight:800; margin:0; color:var(--text-primary); letter-spacing:-0.01em;">Kelola Inventaris & Stok Akun</h3>
+            <p style="font-size:0.83rem; color:var(--text-secondary); margin:4px 0 0 0;">Buka halaman inventaris untuk melihat semua akun game, edit data, atau catat penjualan.</p>
         </div>
     </div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <a href="stok.php" class="btn btn-dark" style="padding:10px 20px; border-radius:var(--radius-pill); font-weight:700;">
+            Buka Halaman Stok &rarr;
+        </a>
+    </div>
+</div>
 
-    <!-- KANAN: MATTE DARK ACTION CARD (Persis Card "Earn Free Crypto" di Gambar) -->
-    <div class="action-dark-card" id="formInputStok">
-        <h3 class="action-dark-title">Tambah Stok Akun Baru</h3>
-        <p class="action-dark-desc">
-            Input modal pembelian akun yang Anda beli untuk mengupdate inventaris secara instan.
+<!-- MODAL POPUP TAMBAH STOK (MUNCUL SAAT KLIK + TAMBAH DI KARTU MINGGUAN) -->
+<div id="modalTambahStok" style="display:none; position:fixed; inset:0; z-index:10000; background:rgba(15, 23, 42, 0.55); backdrop-filter:blur(3px); align-items:center; justify-content:center; padding:16px;" onclick="if(event.target === this) tutupModalTambahStok();">
+    <div class="action-dark-card" id="formInputStok" style="width:100%; max-width:420px; margin:0; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:6px;">
+            <div>
+                <h3 class="action-dark-title" style="margin-bottom:4px;">Tambah Stok Akun Baru</h3>
+                <span id="modalMingguLabel" style="display:inline-block; font-size:0.75rem; font-weight:700; color:#f6efe1; background:rgba(255,255,255,0.12); padding:3px 10px; border-radius:9999px; margin-bottom:8px;"></span>
+            </div>
+            <button type="button" onclick="tutupModalTambahStok()" title="Tutup" style="background:rgba(255,255,255,0.12); border:none; color:#ffffff; width:32px; height:32px; border-radius:50%; font-size:1.2rem; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0;">&times;</button>
+        </div>
+        <p class="action-dark-desc" style="margin-bottom:18px;">
+            Input modal pembelian akun yang Anda take untuk langsung masuk ke rekap minggu ini.
         </p>
 
-        <form action="index.php" method="POST">
+        <form action="index.php?bulan=<?= clean($selectedBulan); ?>" method="POST" autocomplete="off">
             <input type="hidden" name="action" value="tambah_stok">
             <input type="hidden" name="jumlah_total" value="1">
 
             <div class="form-group-dark">
                 <label class="form-label-dark">Nama / Jenis Akun</label>
-                <input type="text" name="nama_akun" class="form-control-dark" placeholder="Contoh: Akun MLBB, Valorant" required>
+                <input type="text" id="inputNamaAkun" name="nama_akun" class="form-control-dark" placeholder="Contoh: Akun MLBB, Valorant" autocomplete="off" required>
             </div>
 
             <div class="form-group-dark">
                 <label class="form-label-dark">Modal Beli (Rp)</label>
-                <input type="number" name="modal" class="form-control-dark" placeholder="0" min="0" step="1000" required>
+                <input type="number" name="modal" class="form-control-dark" placeholder="0" min="0" step="1000" autocomplete="off" required>
             </div>
 
             <div class="form-group-dark">
                 <label class="form-label-dark">Tanggal Pembelian</label>
-                <input type="date" name="tanggal_beli" class="form-control-dark" value="<?= date('Y-m-d'); ?>" required>
+                <input type="date" id="inputTanggalBeli" name="tanggal_beli" class="form-control-dark" value="<?= date('Y-m-d'); ?>" autocomplete="off" required>
             </div>
 
             <div class="form-group-dark" style="margin-bottom: 22px;">
                 <label class="form-label-dark">Catatan / Kredensial Login (Opsional)</label>
-                <input type="text" name="catatan_login" class="form-control-dark" placeholder="Email / ID / Pass">
+                <input type="text" name="catatan_login" class="form-control-dark" placeholder="Email / ID / Pass" autocomplete="off">
             </div>
 
-            <button type="submit" class="btn-white-pill" style="width: 100%;">
-                Simpan Stok
-            </button>
+            <div style="display:flex; gap:10px;">
+                <button type="button" onclick="tutupModalTambahStok()" style="flex:1; padding:12px 16px; border-radius:9999px; border:1px solid rgba(255,255,255,0.22); background:transparent; color:#ffffff; font-weight:600; font-size:0.88rem; cursor:pointer;">
+                    Batal
+                </button>
+                <button type="submit" class="btn-white-pill" style="flex:2;">
+                    Simpan Stok
+                </button>
+            </div>
         </form>
     </div>
 </div>
+
+<script>
+function bukaModalTambahStok(tgl, labelMinggu) {
+    var modal = document.getElementById('modalTambahStok');
+    var tglInput = document.getElementById('inputTanggalBeli');
+    var namaInput = document.getElementById('inputNamaAkun');
+    var labelEl = document.getElementById('modalMingguLabel');
+    if (tglInput) tglInput.value = tgl;
+    if (labelEl) labelEl.textContent = labelMinggu || '';
+    if (modal) {
+        modal.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+    }
+    if (namaInput) setTimeout(function() { namaInput.focus(); }, 100);
+}
+
+function tutupModalTambahStok() {
+    var modal = document.getElementById('modalTambahStok');
+    if (modal) {
+        modal.style.display = 'none';
+        document.body.style.overflow = '';
+    }
+}
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') tutupModalTambahStok();
+});
+</script>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

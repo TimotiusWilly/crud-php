@@ -13,7 +13,7 @@ $userId = (int)($_SESSION['user_id'] ?? 0);
 $id = (int)($_GET['id'] ?? 0);
 if ($id <= 0) {
     set_flash('error', 'ID stok tidak valid.');
-    header("Location: index.php");
+    header("Location: stok.php");
     exit;
 }
 
@@ -26,13 +26,13 @@ mysqli_stmt_close($stmt);
 
 if (!$stok) {
     set_flash('error', 'Data stok tidak ditemukan.');
-    header("Location: index.php");
+    header("Location: stok.php");
     exit;
 }
 
 if ($stok['sisa_stok'] <= 0) {
     set_flash('warning', "Stok '{$stok['nama_akun']}' sudah habis terjual.");
-    header("Location: index.php");
+    header("Location: stok.php");
     exit;
 }
 
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_commit($conn);
 
             set_flash('success', "Penjualan berhasil dicatat. Laba bersih: " . format_rupiah($labaBersih) . " (Sisa stok: {$sisaBaru} akun).");
-            header("Location: penjualan.php");
+            header("Location: stok.php");
             exit;
         } catch (Exception $e) {
             mysqli_rollback($conn);
@@ -89,7 +89,7 @@ require_once __DIR__ . '/includes/header.php';
     <div class="table-section-card">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
             <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-primary);">Catat Penjualan Akun</h3>
-            <a href="index.php" class="btn btn-outline btn-sm">&larr; Kembali</a>
+            <a href="stok.php" class="btn btn-outline btn-sm">&larr; Kembali</a>
         </div>
         <div>
             <!-- INFO RINGKAS STOK -->
@@ -172,11 +172,11 @@ require_once __DIR__ . '/includes/header.php';
                 <div class="form-group">
                     <label for="catatan" class="form-label">Catatan Pembeli / Transaksi (Opsional)</label>
                     <input type="text" name="catatan" id="catatan" class="form-control" 
-                           placeholder="Contoh: Pembeli via WA / Transfer BCA">
+                           placeholder="Contoh: Pembeli via WA / Transfer BCA" autocomplete="off">
                 </div>
 
                 <div style="margin-top: 24px; display: flex; gap: 10px; justify-content: flex-end;">
-                    <a href="index.php" class="btn btn-outline">Batal</a>
+                    <a href="stok.php" class="btn btn-outline">Batal</a>
                     <button type="submit" class="btn btn-dark">
                         Simpan Penjualan
                     </button>

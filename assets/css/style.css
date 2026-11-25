@@ -551,6 +551,283 @@ a {
 }
 
 /* ========================================================
+   REKAPITULASI MINGGUAN & BULANAN (WEEKLY CASHFLOW & PROFIT)
+   ======================================================== */
+
+.rekap-section-wrapper {
+  margin-bottom: 32px;
+}
+
+.rekap-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.rekap-title-block h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.rekap-title-block p {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.month-navigator-pill {
+  display: inline-flex;
+  align-items: center;
+  background-color: #ffffff;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 4px;
+  gap: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+}
+
+.month-nav-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-decoration: none;
+}
+
+.month-nav-btn:hover {
+  background-color: #f1f5f9;
+  color: var(--text-primary);
+}
+
+.month-current-display {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.month-today-btn {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background-color: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.month-today-btn:hover {
+  background-color: #16181a;
+  color: #ffffff;
+  border-color: #16181a;
+}
+
+/* Monthly Grand Total Highlight Banner (Gabungan 4 Minggu) */
+.month-summary-banner {
+  background-color: var(--pastel-blue-bg);
+  border: 1px solid rgba(30, 58, 138, 0.12);
+  border-radius: var(--radius-card);
+  padding: 22px 26px;
+  margin-bottom: 18px;
+}
+
+.month-summary-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 1fr;
+  gap: 20px;
+  align-items: center;
+}
+
+.month-sum-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.month-sum-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--pastel-blue-text);
+  margin-bottom: 4px;
+}
+
+.month-sum-val-hero {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.month-sum-val {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.month-sum-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+/* Weekly 4 Cards Grid */
+.weekly-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.week-card {
+  background-color: #ffffff;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.week-card:hover {
+  transform: translateY(-2px);
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.04);
+}
+
+.week-card.active-week {
+  border-color: #16181a;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.week-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+
+.week-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.week-date-range {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  margin-top: 1px;
+}
+
+.week-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.week-badge-current {
+  background-color: var(--logo-cream);
+  color: var(--logo-cream-text);
+}
+
+.week-badge-past {
+  background-color: #f1f5f9;
+  color: var(--text-secondary);
+}
+
+.week-data-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.week-data-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+}
+
+.week-data-lbl {
+  color: var(--text-secondary);
+}
+
+.week-data-val {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.week-divider {
+  height: 1px;
+  background-color: var(--border-light);
+  margin: 10px 0;
+}
+
+.week-profit-highlight {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  background-color: #f8fafc;
+  border-radius: 8px;
+}
+
+.week-profit-lbl {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.week-profit-val {
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.week-filter-action {
+  margin-top: 10px;
+}
+
+.week-filter-btn {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 6px 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background-color: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.week-filter-btn:hover, .week-filter-btn.active {
+  background-color: #16181a;
+  color: #ffffff;
+  border-color: #16181a;
+}
+
+/* ========================================================
    BOTTOM DASHBOARD GRID (Table + Action Box)
    ======================================================== */
 
@@ -564,6 +841,14 @@ a {
 @media (max-width: 1100px) {
   .bottom-dashboard-grid {
     grid-template-columns: 1fr;
+  }
+  .month-summary-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .weekly-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
   }
 }
 
@@ -1553,6 +1838,39 @@ a {
 
   .asset-main-val {
     font-size: 1.3rem !important;
+  }
+
+  /* Weekly & Monthly Recap Responsive */
+  .month-summary-banner {
+    padding: 16px 14px !important;
+    border-radius: 16px !important;
+  }
+
+  .month-summary-grid {
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+  }
+
+  .month-sum-val-hero {
+    font-size: 1.45rem !important;
+  }
+
+  .rekap-header-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 10px !important;
+  }
+
+  .month-navigator-pill {
+    width: 100% !important;
+    justify-content: space-between !important;
+    box-sizing: border-box !important;
+  }
+
+  .weekly-cards-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+    width: 100% !important;
   }
 
   /* 4. Bottom Grid & Table */

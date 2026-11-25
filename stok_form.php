@@ -13,7 +13,7 @@ $userId = (int)($_SESSION['user_id'] ?? 0);
 $id = (int)($_GET['id'] ?? 0);
 if ($id <= 0) {
     set_flash('error', 'ID stok tidak valid.');
-    header("Location: index.php");
+    header("Location: stok.php");
     exit;
 }
 
@@ -26,7 +26,7 @@ mysqli_stmt_close($stmt);
 
 if (!$stok) {
     set_flash('error', 'Data stok tidak ditemukan.');
-    header("Location: index.php");
+    header("Location: stok.php");
     exit;
 }
 
@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             set_flash('success', "Stok '$namaAkun' berhasil diperbarui.");
-            header("Location: index.php");
+            header("Location: stok.php");
             exit;
         } else {
             $errors[] = 'Gagal menyimpan perubahan: ' . mysqli_error($conn);
@@ -85,7 +85,7 @@ require_once __DIR__ . '/includes/header.php';
     <div class="table-section-card">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
             <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-primary);">Edit Modal & Stok Akun</h3>
-            <a href="index.php" class="btn btn-outline btn-sm">&larr; Kembali</a>
+            <a href="stok.php" class="btn btn-outline btn-sm">&larr; Kembali</a>
         </div>
         <div>
             <?php if (!empty($errors)): ?>
@@ -102,13 +102,13 @@ require_once __DIR__ . '/includes/header.php';
                 </div>
             <?php endif; ?>
 
-            <form action="stok_form.php?id=<?= $id; ?>" method="POST">
+            <form action="stok_form.php?id=<?= $id; ?>" method="POST" autocomplete="off">
                 <div class="form-group">
                     <label for="nama_akun" class="form-label">
                         Nama / Keterangan Akun <span class="required">*</span>
                     </label>
                     <input type="text" name="nama_akun" id="nama_akun" class="form-control" 
-                           value="<?= clean($_POST['nama_akun'] ?? $stok['nama_akun']); ?>" required>
+                           value="<?= clean($_POST['nama_akun'] ?? $stok['nama_akun']); ?>" autocomplete="off" required>
                 </div>
 
                 <div class="form-row">
@@ -145,7 +145,7 @@ require_once __DIR__ . '/includes/header.php';
                 </div>
 
                 <div style="margin-top: 24px; display: flex; gap: 10px; justify-content: flex-end;">
-                    <a href="index.php" class="btn btn-outline">Batal</a>
+                    <a href="stok.php" class="btn btn-outline">Batal</a>
                     <button type="submit" class="btn btn-dark">
                         Simpan Perubahan
                     </button>

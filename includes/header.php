@@ -405,24 +405,24 @@ if (!isset($pageTitle)) {
         <!-- Navigation Icons -->
         <nav class="sidebar-nav">
             <!-- 1. Overview -->
-            <a href="index.php" class="nav-item <?= ($currentPage == 'index.php') ? 'active' : ''; ?>" title="Overview / Stok">
+            <a href="index.php" class="nav-item <?= ($currentPage == 'index.php') ? 'active' : ''; ?>" title="Dashboard Overview">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
                     <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
                     <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
                     <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
                 </svg>
-                <span class="mobile-nav-label">Stok</span>
+                <span class="mobile-nav-label">Overview</span>
             </a>
 
-            <!-- 2. Penjualan -->
-            <a href="penjualan.php" class="nav-item <?= ($currentPage == 'penjualan.php' || $currentPage == 'jual.php') ? 'active' : ''; ?>" title="Rekapan Laba & Penjualan">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="18" y1="20" x2="18" y2="10"></line>
-                    <line x1="12" y1="20" x2="12" y2="4"></line>
-                    <line x1="6" y1="20" x2="6" y2="14"></line>
+            <!-- 2. Stok Akun -->
+            <a href="stok.php" class="nav-item <?= ($currentPage == 'stok.php' || $currentPage == 'stok_form.php' || $currentPage == 'jual.php') ? 'active' : ''; ?>" title="Daftar & Inventaris Stok Akun">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                    <line x1="12" y1="22.08" x2="12" y2="12"></line>
                 </svg>
-                <span class="mobile-nav-label">Laba</span>
+                <span class="mobile-nav-label">Stok</span>
             </a>
 
             <!-- 3. Logout (Mobile Only di Bottom Nav) -->
@@ -460,19 +460,11 @@ if (!isset($pageTitle)) {
             <div class="topbar-actions">
                 <!-- Search Form Bar -->
                 <?php
-                $currentScript = basename($_SERVER['PHP_SELF'] ?? '');
-                $searchTarget = ($currentScript === 'penjualan.php') ? 'penjualan.php' : 'index.php';
                 $currentSearch = trim($_GET['search'] ?? '');
                 ?>
-                <form action="<?= $searchTarget; ?>" method="GET" class="topbar-search-form">
-                    <?php if (isset($_GET['filter']) && $_GET['filter'] !== 'semua' && $searchTarget === 'index.php'): ?>
+                <form action="stok.php" method="GET" class="topbar-search-form">
+                    <?php if (isset($_GET['filter']) && $_GET['filter'] !== 'semua'): ?>
                         <input type="hidden" name="filter" value="<?= clean($_GET['filter']); ?>">
-                    <?php endif; ?>
-                    <?php if (!empty($_GET['tgl_mulai']) && $searchTarget === 'penjualan.php'): ?>
-                        <input type="hidden" name="tgl_mulai" value="<?= clean($_GET['tgl_mulai']); ?>">
-                    <?php endif; ?>
-                    <?php if (!empty($_GET['tgl_selesai']) && $searchTarget === 'penjualan.php'): ?>
-                        <input type="hidden" name="tgl_selesai" value="<?= clean($_GET['tgl_selesai']); ?>">
                     <?php endif; ?>
 
                     <div class="topbar-search-box" style="display:flex; align-items:center; background-color:#f8fafc; border:1px solid #e2e8f0; border-radius:9999px; height:42px; width:260px; padding:0 14px; gap:8px; box-sizing:border-box;">
@@ -483,7 +475,7 @@ if (!isset($pageTitle)) {
                             </svg>
                         </button>
                         <input type="text" name="search" id="topbarSearchInput" class="topbar-search-input" placeholder="Cari stok atau catatan..." value="<?= clean($currentSearch); ?>" autocomplete="off" style="border:none; outline:none; background:transparent; font-family:inherit; font-size:0.86rem; color:#1e293b; width:100%; padding:0; margin:0; box-shadow:none;">
-                        <a href="<?= $searchTarget; ?><?= (isset($_GET['filter']) && $_GET['filter'] !== 'semua') ? '?filter=' . urlencode($_GET['filter']) : ''; ?>" id="topbarSearchClear" class="topbar-search-clear" title="Hapus pencarian" style="<?= empty($currentSearch) ? 'display:none;' : 'display:flex;'; ?> color:#94a3b8; text-decoration:none; font-size:1.25rem; line-height:1; padding:2px 4px; border-radius:50%; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0;">&times;</a>
+                        <a href="stok.php<?= (isset($_GET['filter']) && $_GET['filter'] !== 'semua') ? '?filter=' . urlencode($_GET['filter']) : ''; ?>" id="topbarSearchClear" class="topbar-search-clear" title="Hapus pencarian" style="<?= empty($currentSearch) ? 'display:none;' : 'display:flex;'; ?> color:#94a3b8; text-decoration:none; font-size:1.25rem; line-height:1; padding:2px 4px; border-radius:50%; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0;">&times;</a>
                     </div>
                 </form>
 
