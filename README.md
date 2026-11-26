@@ -76,5 +76,5 @@ crud-manejemenstok/
    http://localhost/crud-manejemenstok/
    ```
 2. Login menggunakan:
-   - **Username:** `admin`
-   - **Password:** `password123`
+   - **Username:** ``
+   - **Password:** ``
