@@ -1,4 +1,4 @@
-# GameStock Pro - Sistem Manajemen Modal, Stok & Rekapan Laba Akun Game
+# Rekapin - Sistem Manajemen Modal, Stok & Rekapan Laba penjualan
 
 Aplikasi pencatatan stok dan pembukuan laba-rugi bisnis sampingan jual-beli akun game berbasis **100% PHP Native** dan **100% Vanilla CSS** (khusus admin, simpel, cepat, dan to-the-point).
 
